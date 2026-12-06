@@ -4,6 +4,7 @@
 
 ### Adicionado
 
+- `GET /media/storage`: capacidade, uso e espaço livre (em bytes) do disco da galeria.
 - `DELETE /media/file/:ano/:mes/:arquivo`: apaga uma mídia de forma definitiva (204; 404 se não existe; 503 se o armazenamento está indisponível). Usa a mesma validação de caminho da entrega de arquivos.
 
 ## 0.2.0

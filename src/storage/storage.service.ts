@@ -24,6 +24,15 @@ export interface ResolvedMediaFile {
   filename: string;
 }
 
+export interface StorageSpace {
+  /** Capacidade do disco onde as mídias são gravadas. */
+  totalBytes: number;
+  /** Ocupado por qualquer arquivo do disco, não só pelas mídias. */
+  usedBytes: number;
+  /** Disponível para novos uploads. */
+  freeBytes: number;
+}
+
 /**
  * Resolve e protege os caminhos do armazenamento de mídias (ANO/MÊS/arquivo).
  * Garante que nada seja lido ou gravado fora de STORAGE_PATH e, se
@@ -69,6 +78,22 @@ export class StorageService implements OnModuleInit {
     } catch {
       return false;
     }
+  }
+
+  /**
+   * Espaço do disco que contém STORAGE_PATH. `used + free` pode ser menor que
+   * `total`: sistemas como o ext4 reservam blocos para o root.
+   */
+  async getSpace(): Promise<StorageSpace> {
+    if (!(await this.isAvailable())) {
+      throw new ServiceUnavailableException('Armazenamento indisponível.');
+    }
+    const { bsize, blocks, bfree, bavail } = await fs.statfs(this.rootPath);
+    return {
+      totalBytes: blocks * bsize,
+      usedBytes: (blocks - bfree) * bsize,
+      freeBytes: bavail * bsize,
+    };
   }
 
   /** Cria (se preciso) e retorna a pasta ANO/MÊS do upload atual. */

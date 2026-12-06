@@ -118,6 +118,10 @@ export class MediaService {
     };
   }
 
+  storageSpace() {
+    return this.storage.getSpace();
+  }
+
   /** Confirma que o arquivo existe e retorna o necessário para entregá-lo. */
   async locateFile(year: string, month: string, filename: string) {
     const resolved = this.storage.resolveMediaFile(year, month, filename);

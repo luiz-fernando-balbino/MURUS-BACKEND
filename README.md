@@ -181,6 +181,16 @@ Lista mídias, mais recentes primeiro.
 
 A listagem é mantida em cache por até 30 segundos e invalidada a cada upload. `uploadedAt` vem da data de gravação do arquivo no servidor.
 
+### `GET /media/storage`
+
+Espaço do disco onde as mídias são gravadas, em bytes. `503` se o armazenamento está indisponível.
+
+```json
+{ "totalBytes": 105089261568, "usedBytes": 14680064000, "freeBytes": 85000000000 }
+```
+
+`usedBytes` conta tudo o que está no disco, não só as mídias.
+
 ### `GET /media/file/:ano/:mes/:arquivo`
 
 Entrega o arquivo (use o campo `url` da listagem). Suporta `Range`, `ETag` e `Last-Modified`.

@@ -63,6 +63,12 @@ export class MediaController {
     });
   }
 
+  /** Capacidade, uso e espaço livre do disco da galeria, em bytes. */
+  @Get('storage')
+  storageSpace() {
+    return this.mediaService.storageSpace();
+  }
+
   /**
    * Entrega o arquivo. `res.sendFile` faz streaming do disco (sem carregar
    * o arquivo na RAM) e implementa Range/206, ETag e Last-Modified,
