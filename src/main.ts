@@ -16,7 +16,7 @@ async function bootstrap() {
   // CORS só é necessário para clientes web. O app móvel nativo não usa CORS.
   const origins = config.get('CORS_ORIGINS', { infer: true });
   if (origins.length > 0) {
-    app.enableCors({ origin: origins, methods: ['GET', 'POST'] });
+    app.enableCors({ origin: origins, methods: ['GET', 'POST', 'DELETE'] });
   }
 
   // Encerramento limpo (PM2/systemd enviam SIGTERM/SIGINT).

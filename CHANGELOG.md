@@ -1,5 +1,11 @@
 # Changelog
 
+## Não lançado
+
+### Adicionado
+
+- `DELETE /media/file/:ano/:mes/:arquivo`: apaga uma mídia de forma definitiva (204; 404 se não existe; 503 se o armazenamento está indisponível). Usa a mesma validação de caminho da entrega de arquivos.
+
 ## 0.2.0
 
 ### Quebras de compatibilidade (o app móvel precisa de ajuste)

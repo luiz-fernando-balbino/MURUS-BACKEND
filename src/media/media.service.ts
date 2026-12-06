@@ -2,6 +2,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  ServiceUnavailableException,
   UnsupportedMediaTypeException,
   BadRequestException,
 } from '@nestjs/common';
@@ -127,6 +128,36 @@ export class MediaService {
       throw new NotFoundException('Mídia não encontrada.');
     }
     return resolved;
+  }
+
+  /**
+   * Apaga uma mídia (definitivo: não há lixeira). O caminho passa pela mesma
+   * validação da entrega (ANO/MÊS/UUID.ext), então só é possível apagar
+   * arquivos de mídia gravados pelo próprio servidor.
+   */
+  async delete(year: string, month: string, filename: string): Promise<void> {
+    const resolved = this.storage.resolveMediaFile(year, month, filename);
+
+    // Com o disco desmontado o arquivo "não existe": melhor avisar que o
+    // armazenamento está indisponível do que responder 404.
+    if (!(await this.storage.isAvailable())) {
+      throw new ServiceUnavailableException('Armazenamento indisponível.');
+    }
+
+    try {
+      const stat = await fs.stat(resolved.absolutePath);
+      if (!stat.isFile()) throw new Error('não é arquivo');
+      await fs.unlink(resolved.absolutePath);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException)?.code === 'EACCES') {
+        this.logger.error(`Sem permissão para apagar ${filename}`);
+        throw new ServiceUnavailableException('Sem permissão para apagar.');
+      }
+      throw new NotFoundException('Mídia não encontrada.');
+    }
+
+    this.cache = null; // a próxima listagem precisa reler o disco
+    this.logger.log(`Mídia apagada: /${year}/${month}/${filename}`);
   }
 
   // --------------------------------------------------------------------

@@ -1,7 +1,9 @@
 import {
   BadRequestException,
   Controller,
+  Delete,
   Get,
+  HttpCode,
   Param,
   Post,
   Query,
@@ -91,5 +93,19 @@ export class MediaController {
         }
       },
     );
+  }
+
+  /**
+   * Apaga uma mídia, de forma definitiva. 204 se apagou, 404 se não existe,
+   * 400 se o caminho é inválido, 503 se o armazenamento está indisponível.
+   */
+  @Delete('file/:year/:month/:filename')
+  @HttpCode(204)
+  async remove(
+    @Param('year') year: string,
+    @Param('month') month: string,
+    @Param('filename') filename: string,
+  ): Promise<void> {
+    await this.mediaService.delete(year, month, filename);
   }
 }

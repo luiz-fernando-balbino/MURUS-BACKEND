@@ -191,6 +191,16 @@ curl -H "Authorization: Bearer $API_TOKEN" -H "Range: bytes=0-1048575" \
   http://localhost:3000/media/file/2026/05/<uuid>.mp4 -o trecho.mp4
 ```
 
+### `DELETE /media/file/:ano/:mes/:arquivo`
+
+Apaga uma mídia, **de forma definitiva** (não há lixeira). Use o campo `url` da listagem.
+
+```bash
+curl -X DELETE -H "Authorization: Bearer $API_TOKEN"   http://localhost:3000/media/file/2026/05/<uuid>.jpg
+```
+
+Responde `204 No Content` se apagou, `404` se a mídia não existe e `400` se o caminho é inválido. Só é possível apagar arquivos no formato `ANO/MÊS/<uuid>.<ext>` gravados pelo próprio servidor. A listagem em cache é invalidada.
+
 ### Códigos de erro
 
 | Código | Quando |
@@ -330,7 +340,7 @@ Limitações atuais, para ficar claro o que a API **não** faz:
 
 - Autenticação por **token único compartilhado**; não há usuários, nem controle de acesso por conta.
 - **Sem banco de dados:** os metadados são derivados do sistema de arquivos (data de gravação, tamanho). Não há data original da foto (EXIF), nome original, álbuns nem busca.
-- **Sem exclusão** de mídias pela API e **sem miniaturas**: o app precisa baixar o arquivo original para exibir.
+- **Exclusão definitiva** (sem lixeira) e **sem miniaturas**: o app precisa baixar o arquivo original para exibir.
 - A listagem varre o disco (com cache de 30 s). Para bibliotecas muito grandes, o ideal é indexar em um banco.
 - Sem HTTPS próprio: confia no túnel do Tailscale.
 - Deduplicação não é feita: enviar o mesmo arquivo duas vezes gera duas cópias.
@@ -341,7 +351,7 @@ Próximos passos sugeridos:
 - [ ] Miniaturas de imagens e *poster frames* de vídeos
 - [ ] Leitura de EXIF para a data real de captura
 - [ ] Índice em SQLite (metadados, busca, deduplicação por hash)
-- [ ] Rota de exclusão com lixeira
+- [ ] Lixeira para a exclusão (hoje `DELETE` apaga de vez)
 - [ ] Dockerfile e pipeline de CI (lint, testes, build)
 
 ## Licença
