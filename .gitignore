@@ -30,9 +30,9 @@ secrets/
 
 # --- Dados do MURUS (mídias dos usuários - NUNCA versionar) -
 # Pasta de armazenamento usada em desenvolvimento local
-storage/
-uploads/
-media-data/
+/storage/
+/uploads/
+/media-data/
 .murus-storage
 # Extensões de mídia soltas por acidente na raiz do repositório
 /*.jpg
