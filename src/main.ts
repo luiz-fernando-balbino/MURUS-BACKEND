@@ -12,6 +12,9 @@ async function bootstrap() {
 
   // Não revela a tecnologia do servidor nos cabeçalhos.
   app.disable('x-powered-by');
+  // Atrás do Funnel, o IP real do visitante vem no X-Forwarded-For; só é
+  // aceito quando a conexão é da própria máquina.
+  app.set('trust proxy', 'loopback');
 
   // CORS só é necessário para clientes web. O app móvel nativo não usa CORS.
   const origins = config.get('CORS_ORIGINS', { infer: true });

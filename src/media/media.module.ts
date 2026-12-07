@@ -17,26 +17,36 @@ import { MediaController } from './media.controller';
 import { MediaService } from './media.service';
 import { getMediaKind, isPlausibleMimeType } from './media.utils';
 
+/** Uma única instância do serviço (e do cache) para o upload e as rotas. */
+@Module({
+  imports: [StorageModule],
+  providers: [MediaService],
+  exports: [MediaService],
+})
+class MediaCoreModule {}
+
 @Module({
   imports: [
     StorageModule,
     MulterModule.registerAsync({
-      imports: [ConfigModule, StorageModule],
-      inject: [ConfigService, StorageService],
+      imports: [ConfigModule, StorageModule, MediaCoreModule],
+      inject: [ConfigService, StorageService, MediaService],
       useFactory: (
         config: ConfigService<EnvVars, true>,
         storage: StorageService,
+        media: MediaService,
       ) => ({
         storage: diskStorage({
           destination: (req: AuthRequest, _file, cb) => {
             // Uma recusa (área proibida) vira rejeição antes de gravar.
             Promise.resolve()
-              .then(() =>
-                storage.ensureUploadDir(
-                  new Date(),
-                  resolveArea(req.murusRole ?? 'family', req.query.area),
-                ),
-              )
+              .then(async () => {
+                const role = req.murusRole ?? 'family';
+                const area = resolveArea(role, req.query.area);
+                const bytes = Number(req.headers['content-length'] ?? 0);
+                await media.assertFits(area, bytes);
+                return storage.ensureUploadDir(new Date(), area);
+              })
               .then((dir) => cb(null, dir))
               .catch((error: Error) => cb(error, ''));
           },
@@ -72,8 +82,8 @@ import { getMediaKind, isPlausibleMimeType } from './media.utils';
         },
       }),
     }),
+    MediaCoreModule,
   ],
   controllers: [MediaController],
-  providers: [MediaService],
 })
 export class MediaModule {}

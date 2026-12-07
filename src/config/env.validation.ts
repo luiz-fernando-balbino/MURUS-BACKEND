@@ -15,6 +15,7 @@ export interface EnvVars {
   FAMILY_TOKEN: string | undefined;
   FAMILY_QUOTA_GB: number;
   PERSONAL_QUOTA_GB: number;
+  USERS_FILE: string;
   CORS_ORIGINS: string[];
 }
 
@@ -113,6 +114,8 @@ export function validateEnv(raw: Record<string, unknown>): EnvVars {
     FAMILY_TOKEN: familyToken,
     FAMILY_QUOTA_GB: readInt(raw, 'FAMILY_QUOTA_GB', 100, 1, 100000),
     PERSONAL_QUOTA_GB: readInt(raw, 'PERSONAL_QUOTA_GB', 50, 1, 100000),
+    // eslint-disable-next-line @typescript-eslint/no-base-to-string
+    USERS_FILE: String(raw.USERS_FILE || './users.json'),
     CORS_ORIGINS: corsOrigins,
   };
 }

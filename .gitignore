@@ -115,3 +115,7 @@ docker-compose.override.yml
 *.bak
 *.orig
 *.rej
+
+# Contas (hashes de senha): nunca versionar
+/users.json
+/users.json.tmp

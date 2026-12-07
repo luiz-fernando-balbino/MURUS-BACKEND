@@ -10,6 +10,8 @@ import { ConfigService } from '@nestjs/config';
 import { Reflector } from '@nestjs/core';
 import { createHash, timingSafeEqual } from 'crypto';
 import type { Request } from 'express';
+import { isPublicClient } from '../auth/public-client';
+import { UsersStore } from '../auth/users.store';
 import { EnvVars } from '../config/env.validation';
 import type { Role } from '../media/area';
 import { IS_PUBLIC_KEY } from './public.decorator';
@@ -32,6 +34,7 @@ export class ApiTokenGuard implements CanActivate, OnModuleInit {
   constructor(
     private readonly reflector: Reflector,
     config: ConfigService<EnvVars, true>,
+    private readonly users: UsersStore,
   ) {
     const token = config.get('API_TOKEN', { infer: true });
     this.expectedDigest = token ? this.digest(token) : null;
@@ -47,7 +50,7 @@ export class ApiTokenGuard implements CanActivate, OnModuleInit {
     }
   }
 
-  canActivate(context: ExecutionContext): boolean {
+  async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
       context.getClass(),
@@ -64,13 +67,18 @@ export class ApiTokenGuard implements CanActivate, OnModuleInit {
       throw new UnauthorizedException('Token de acesso ausente ou malformado.');
     }
     // Comparamos digests SHA-256 (tamanho fixo) em tempo constante.
+    // Os tokens fixos só valem na rede privada: pela internet, só login.
     const received = this.digest(token);
-    if (timingSafeEqual(received, this.expectedDigest)) {
+    const fixed = !isPublicClient(request);
+    if (fixed && timingSafeEqual(received, this.expectedDigest)) {
       request.murusRole = 'owner';
     } else if (
+      fixed &&
       this.familyDigest &&
       timingSafeEqual(received, this.familyDigest)
     ) {
+      request.murusRole = 'family';
+    } else if (await this.users.userForToken(token)) {
       request.murusRole = 'family';
     } else {
       this.logger.warn(`Token inválido recebido de ${request.ip}`);

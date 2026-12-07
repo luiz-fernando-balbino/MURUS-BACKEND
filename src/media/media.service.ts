@@ -11,6 +11,7 @@ import {
 import { Dirent, promises as fs } from 'fs';
 import * as path from 'path';
 import { GIB, StorageService } from '../storage/storage.service';
+import { moveToTrash } from '../storage/trash';
 import { Area, FAMILY_DIR } from './area';
 import {
   MONTH_REGEX,
@@ -156,6 +157,21 @@ export class MediaService {
     return this.storageSpace('pessoal');
   }
 
+  /**
+   * Recusa antes de gravar um envio que não cabe na reserva. `bytes` vem do
+   * Content-Length; a conferência definitiva é feita após a gravação.
+   */
+  async assertFits(area: Area, bytes: number): Promise<void> {
+    const quota = (await this.storage.quotaGb(area)) * GIB;
+    // Folga para o envelope multipart.
+    if ((await this.usedBytes(area)) + bytes - 4096 > quota) {
+      throw new HttpException(
+        'Espaço reservado para esta área está cheio.',
+        HttpStatus.INSUFFICIENT_STORAGE,
+      );
+    }
+  }
+
   /** Confirma que o arquivo existe e retorna o necessário para entregá-lo. */
   async locateFile(
     year: string,
@@ -195,7 +211,7 @@ export class MediaService {
     try {
       const stat = await fs.stat(resolved.absolutePath);
       if (!stat.isFile()) throw new Error('não é arquivo');
-      await fs.unlink(resolved.absolutePath);
+      await moveToTrash(this.storage.rootPath, resolved.absolutePath);
     } catch (error) {
       if ((error as NodeJS.ErrnoException)?.code === 'EACCES') {
         this.logger.error(`Sem permissão para apagar ${filename}`);

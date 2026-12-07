@@ -191,6 +191,12 @@ Espaço do disco onde as mídias são gravadas, em bytes. `503` se o armazenamen
 
 Os valores são da área pedida (`?area=pessoal|familia`): `totalBytes` é a reserva, `usedBytes` soma as mídias dela.
 
+### Login e acesso público
+
+`POST /auth/login` `{ "username", "password" }` → `{ "token" }` (vale 180 dias, só área da família); `POST /auth/logout`. Contas: `npm run usuario -- criar|remover <nome>` ou `listar`.
+
+Com `tailscale funnel`, as requisições que chegam da internet só aceitam token de login. Mídias apagadas ficam 30 dias em `.lixeira/`.
+
 ### Áreas e acesso
 
 | Token | Áreas | Área padrão |

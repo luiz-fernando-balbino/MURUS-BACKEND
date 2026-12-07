@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { constants, promises as fs } from 'fs';
 import * as path from 'path';
+import { purgeTrash } from './trash';
 import { EnvVars, STORAGE_MARKER_FILENAME } from '../config/env.validation';
 import {
   MONTH_REGEX,
@@ -60,7 +61,13 @@ export class StorageService implements OnModuleInit {
   }
 
   async onModuleInit(): Promise<void> {
+    const purge = () =>
+      purgeTrash(this.rootPath).catch((error) =>
+        this.logger.error(`Falha ao limpar a lixeira: ${String(error)}`),
+      );
+    setInterval(() => void purge(), 86_400_000).unref();
     if (await this.isAvailable()) {
+      await purge();
       this.logger.log(`Armazenamento em ${this.rootPath}`);
     } else {
       this.logger.warn(

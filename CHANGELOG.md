@@ -4,6 +4,8 @@
 
 ### Adicionado
 
+- Login da família (`POST /auth/login`, `/auth/logout`), contas por `npm run usuario`, bloqueio de tentativas. Pela internet (Funnel) só vale login.
+- `DELETE` agora move para a lixeira (30 dias).
 - Área da família separada da pessoal: `FAMILY_TOKEN` acessa só a família; `?area=` em upload, listagem e espaço; arquivos da família em `/media/file/familia/...`.
 - Reserva por área (`FAMILY_QUOTA_GB`, `PERSONAL_QUOTA_GB`), `PUT /media/quota` e `GET /media/me`. Upload acima da reserva responde `507`.
 - `GET /media/storage`: capacidade, uso e espaço livre (em bytes) do disco da galeria.
