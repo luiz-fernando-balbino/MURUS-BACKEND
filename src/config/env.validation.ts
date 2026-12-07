@@ -12,6 +12,9 @@ export interface EnvVars {
   MAX_FILE_SIZE_MB: number;
   API_TOKEN: string | undefined;
   RATE_LIMIT_PER_MINUTE: number;
+  FAMILY_TOKEN: string | undefined;
+  FAMILY_QUOTA_GB: number;
+  PERSONAL_QUOTA_GB: number;
   CORS_ORIGINS: string[];
 }
 
@@ -72,6 +75,21 @@ export function validateEnv(raw: Record<string, unknown>): EnvVars {
     );
   }
 
+  const familyToken = raw.FAMILY_TOKEN
+    ? // eslint-disable-next-line @typescript-eslint/no-base-to-string
+      String(raw.FAMILY_TOKEN)
+    : undefined;
+  if (familyToken) {
+    if (familyToken.length < MIN_TOKEN_LENGTH) {
+      throw new Error(
+        `FAMILY_TOKEN muito curto: use ao menos ${MIN_TOKEN_LENGTH} caracteres.`,
+      );
+    }
+    if (!token || familyToken === token) {
+      throw new Error('FAMILY_TOKEN exige um API_TOKEN, diferente dele.');
+    }
+  }
+
   const corsOrigins = String(raw.CORS_ORIGINS ?? '')
     .split(',')
     .map((origin) => origin.trim())
@@ -92,6 +110,9 @@ export function validateEnv(raw: Record<string, unknown>): EnvVars {
       1,
       100000,
     ),
+    FAMILY_TOKEN: familyToken,
+    FAMILY_QUOTA_GB: readInt(raw, 'FAMILY_QUOTA_GB', 100, 1, 100000),
+    PERSONAL_QUOTA_GB: readInt(raw, 'PERSONAL_QUOTA_GB', 50, 1, 100000),
     CORS_ORIGINS: corsOrigins,
   };
 }

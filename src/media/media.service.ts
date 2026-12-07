@@ -5,10 +5,13 @@ import {
   ServiceUnavailableException,
   UnsupportedMediaTypeException,
   BadRequestException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { Dirent, promises as fs } from 'fs';
 import * as path from 'path';
-import { StorageService } from '../storage/storage.service';
+import { GIB, StorageService } from '../storage/storage.service';
+import { Area, FAMILY_DIR } from './area';
 import {
   MONTH_REGEX,
   MediaKind,
@@ -47,7 +50,10 @@ export const MAX_PAGE_SIZE = 500;
 @Injectable()
 export class MediaService {
   private readonly logger = new Logger(MediaService.name);
-  private cache: { items: MediaItem[]; expiresAt: number } | null = null;
+  private readonly cache = new Map<
+    Area,
+    { items: MediaItem[]; expiresAt: number }
+  >();
 
   constructor(private readonly storage: StorageService) {}
 
@@ -55,7 +61,10 @@ export class MediaService {
    * Chamado após o Multer gravar o arquivo. Confere se o conteúdo real
    * corresponde à extensão; se não, apaga o arquivo e rejeita o upload.
    */
-  async handleUpload(file: Express.Multer.File | undefined) {
+  async handleUpload(
+    file: Express.Multer.File | undefined,
+    area: Area = 'pessoal',
+  ) {
     if (!file) {
       throw new BadRequestException(
         'Nenhum arquivo enviado. Use o campo multipart "file".',
@@ -76,7 +85,17 @@ export class MediaService {
       );
     }
 
-    this.cache = null; // nova mídia: a próxima listagem precisa reler o disco
+    this.cache.delete(area); // nova mídia: reler o disco
+    // O arquivo já está no disco, então o total usado já o inclui.
+    const quota = (await this.storage.quotaGb(area)) * GIB;
+    if ((await this.usedBytes(area)) > quota) {
+      await fs.unlink(file.path).catch(() => undefined);
+      this.cache.delete(area);
+      throw new HttpException(
+        'Espaço reservado para esta área está cheio.',
+        HttpStatus.INSUFFICIENT_STORAGE,
+      );
+    }
 
     const relative = this.toRelativePath(file.path);
     this.logger.log(
@@ -98,6 +117,7 @@ export class MediaService {
     limit?: number;
     offset?: number;
     type?: MediaKind;
+    area?: Area;
   }): Promise<MediaListResult> {
     const limit = Math.min(
       Math.max(params.limit ?? DEFAULT_PAGE_SIZE, 1),
@@ -105,7 +125,7 @@ export class MediaService {
     );
     const offset = Math.max(params.offset ?? 0, 0);
 
-    let items = await this.getAllItems();
+    let items = await this.getAllItems(params.area ?? 'pessoal');
     if (params.type) {
       items = items.filter((item) => item.type === params.type);
     }
@@ -118,13 +138,32 @@ export class MediaService {
     };
   }
 
-  storageSpace() {
-    return this.storage.getSpace();
+  /** Reserva, uso e espaço livre de uma área. */
+  async storageSpace(area: Area = 'pessoal') {
+    const disk = await this.storage.getSpace();
+    const totalBytes = (await this.storage.quotaGb(area)) * GIB;
+    const usedBytes = await this.usedBytes(area);
+    return {
+      area,
+      totalBytes,
+      usedBytes,
+      freeBytes: Math.max(Math.min(totalBytes - usedBytes, disk.freeBytes), 0),
+    };
+  }
+
+  async setPersonalQuota(personalGb: unknown) {
+    await this.storage.setPersonalQuotaGb(personalGb);
+    return this.storageSpace('pessoal');
   }
 
   /** Confirma que o arquivo existe e retorna o necessário para entregá-lo. */
-  async locateFile(year: string, month: string, filename: string) {
-    const resolved = this.storage.resolveMediaFile(year, month, filename);
+  async locateFile(
+    year: string,
+    month: string,
+    filename: string,
+    area: Area = 'pessoal',
+  ) {
+    const resolved = this.storage.resolveMediaFile(year, month, filename, area);
     try {
       const stat = await fs.stat(resolved.absolutePath);
       if (!stat.isFile()) throw new Error('não é arquivo');
@@ -139,8 +178,13 @@ export class MediaService {
    * validação da entrega (ANO/MÊS/UUID.ext), então só é possível apagar
    * arquivos de mídia gravados pelo próprio servidor.
    */
-  async delete(year: string, month: string, filename: string): Promise<void> {
-    const resolved = this.storage.resolveMediaFile(year, month, filename);
+  async delete(
+    year: string,
+    month: string,
+    filename: string,
+    area: Area = 'pessoal',
+  ): Promise<void> {
+    const resolved = this.storage.resolveMediaFile(year, month, filename, area);
 
     // Com o disco desmontado o arquivo "não existe": melhor avisar que o
     // armazenamento está indisponível do que responder 404.
@@ -160,8 +204,8 @@ export class MediaService {
       throw new NotFoundException('Mídia não encontrada.');
     }
 
-    this.cache = null; // a próxima listagem precisa reler o disco
-    this.logger.log(`Mídia apagada: /${year}/${month}/${filename}`);
+    this.cache.delete(area); // a próxima listagem precisa reler o disco
+    this.logger.log(`Mídia apagada (${area}): /${year}/${month}/${filename}`);
   }
 
   // --------------------------------------------------------------------
@@ -182,13 +226,19 @@ export class MediaService {
     return '/' + relative.split(path.sep).join('/');
   }
 
-  private async getAllItems(): Promise<MediaItem[]> {
+  private async usedBytes(area: Area): Promise<number> {
+    const items = await this.getAllItems(area);
+    return items.reduce((sum, item) => sum + item.size, 0);
+  }
+
+  private async getAllItems(area: Area): Promise<MediaItem[]> {
     const now = Date.now();
-    if (this.cache && this.cache.expiresAt > now) {
-      return this.cache.items;
+    const cached = this.cache.get(area);
+    if (cached && cached.expiresAt > now) {
+      return cached.items;
     }
-    const items = await this.scanStorage();
-    this.cache = { items, expiresAt: now + LIST_CACHE_TTL_MS };
+    const items = await this.scanStorage(area);
+    this.cache.set(area, { items, expiresAt: now + LIST_CACHE_TTL_MS });
     return items;
   }
 
@@ -196,15 +246,18 @@ export class MediaService {
     try {
       return await fs.readdir(dir, { withFileTypes: true });
     } catch (error) {
+      // A pasta de uma área só passa a existir no primeiro upload.
+      if ((error as NodeJS.ErrnoException)?.code === 'ENOENT') return [];
       this.logger.error(`Falha ao ler "${dir}": ${String(error)}`);
       return [];
     }
   }
 
   /** Varre ANO/MÊS no disco de forma assíncrona (não bloqueia o servidor). */
-  private async scanStorage(): Promise<MediaItem[]> {
+  private async scanStorage(area: Area): Promise<MediaItem[]> {
     const items: MediaItem[] = [];
-    const root = this.storage.rootPath;
+    const root = this.storage.areaPath(area);
+    const prefix = area === 'familia' ? `/${FAMILY_DIR}` : '';
 
     const years = await this.safeReaddir(root);
 
@@ -229,7 +282,7 @@ export class MediaService {
               if (!kind) return null;
               try {
                 const stat = await fs.stat(path.join(monthPath, f.name));
-                const urlPath = `/${yearEntry.name}/${monthEntry.name}/${f.name}`;
+                const urlPath = `${prefix}/${yearEntry.name}/${monthEntry.name}/${f.name}`;
                 return {
                   filename: f.name,
                   urlPath,

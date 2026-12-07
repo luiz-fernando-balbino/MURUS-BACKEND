@@ -4,6 +4,8 @@
 
 ### Adicionado
 
+- Área da família separada da pessoal: `FAMILY_TOKEN` acessa só a família; `?area=` em upload, listagem e espaço; arquivos da família em `/media/file/familia/...`.
+- Reserva por área (`FAMILY_QUOTA_GB`, `PERSONAL_QUOTA_GB`), `PUT /media/quota` e `GET /media/me`. Upload acima da reserva responde `507`.
 - `GET /media/storage`: capacidade, uso e espaço livre (em bytes) do disco da galeria.
 - `DELETE /media/file/:ano/:mes/:arquivo`: apaga uma mídia de forma definitiva (204; 404 se não existe; 503 se o armazenamento está indisponível). Usa a mesma validação de caminho da entrega de arquivos.
 

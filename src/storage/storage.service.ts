@@ -14,6 +14,7 @@ import {
   STORED_FILENAME_REGEX,
   YEAR_REGEX,
 } from '../media/media.utils';
+import { Area, FAMILY_DIR } from '../media/area';
 
 export interface ResolvedMediaFile {
   /** Caminho absoluto do arquivo no disco. */
@@ -23,6 +24,9 @@ export interface ResolvedMediaFile {
   /** Nome do arquivo, já validado. */
   filename: string;
 }
+
+const SETTINGS_FILENAME = '.murus-settings.json';
+export const GIB = 1024 ** 3;
 
 export interface StorageSpace {
   /** Capacidade do disco onde as mídias são gravadas. */
@@ -43,10 +47,16 @@ export class StorageService implements OnModuleInit {
   private readonly logger = new Logger(StorageService.name);
   readonly rootPath: string;
   private readonly requireMarker: boolean;
+  private readonly familyQuotaGb: number;
+  private readonly defaultPersonalQuotaGb: number;
 
   constructor(config: ConfigService<EnvVars, true>) {
     this.rootPath = path.resolve(config.get('STORAGE_PATH', { infer: true }));
     this.requireMarker = config.get('REQUIRE_STORAGE_MARKER', { infer: true });
+    this.familyQuotaGb = config.get('FAMILY_QUOTA_GB', { infer: true });
+    this.defaultPersonalQuotaGb = config.get('PERSONAL_QUOTA_GB', {
+      infer: true,
+    });
   }
 
   async onModuleInit(): Promise<void> {
@@ -96,14 +106,61 @@ export class StorageService implements OnModuleInit {
     };
   }
 
+  /** Pasta que contém os anos de uma área. */
+  areaPath(area: Area): string {
+    return area === 'familia'
+      ? path.join(this.rootPath, FAMILY_DIR)
+      : this.rootPath;
+  }
+
+  /** Reserva de cada área, em GiB. A pessoal pode ser mudada pelo dono. */
+  async quotaGb(area: Area): Promise<number> {
+    if (area === 'familia') return this.familyQuotaGb;
+    try {
+      const file = path.join(this.rootPath, SETTINGS_FILENAME);
+      const saved = JSON.parse(await fs.readFile(file, 'utf8')) as {
+        personalQuotaGb?: unknown;
+      };
+      const value = saved.personalQuotaGb;
+      if (Number.isInteger(value) && (value as number) > 0) {
+        return value as number;
+      }
+    } catch {
+      // sem arquivo (ou ilegível): vale o padrão do .env
+    }
+    return this.defaultPersonalQuotaGb;
+  }
+
+  async setPersonalQuotaGb(value: unknown): Promise<void> {
+    const { totalBytes } = await this.getSpace();
+    const max = Math.floor(totalBytes / GIB) - this.familyQuotaGb;
+    if (
+      typeof value !== 'number' ||
+      !Number.isInteger(value) ||
+      value < 1 ||
+      value > max
+    ) {
+      throw new BadRequestException(
+        `"personalGb" deve ser um inteiro entre 1 e ${Math.max(max, 0)}.`,
+      );
+    }
+    await fs.writeFile(
+      path.join(this.rootPath, SETTINGS_FILENAME),
+      JSON.stringify({ personalQuotaGb: value }),
+    );
+  }
+
   /** Cria (se preciso) e retorna a pasta ANO/MÊS do upload atual. */
-  async ensureUploadDir(date: Date = new Date()): Promise<string> {
+  async ensureUploadDir(
+    date: Date = new Date(),
+    area: Area = 'pessoal',
+  ): Promise<string> {
     if (!(await this.isAvailable())) {
       throw new ServiceUnavailableException('Armazenamento indisponível.');
     }
     const year = String(date.getFullYear());
     const month = String(date.getMonth() + 1).padStart(2, '0');
-    const dir = path.join(this.rootPath, year, month);
+    const dir = path.join(this.areaPath(area), year, month);
     await fs.mkdir(dir, { recursive: true });
     return dir;
   }
@@ -113,6 +170,7 @@ export class StorageService implements OnModuleInit {
     year: string,
     month: string,
     filename: string,
+    area: Area = 'pessoal',
   ): ResolvedMediaFile {
     if (
       !YEAR_REGEX.test(year) ||
@@ -121,7 +179,7 @@ export class StorageService implements OnModuleInit {
     ) {
       throw new BadRequestException('Caminho de mídia inválido.');
     }
-    const directory = path.join(this.rootPath, year, month);
+    const directory = path.join(this.areaPath(area), year, month);
     const absolutePath = path.join(directory, filename);
     const relative = path.relative(this.rootPath, absolutePath);
     if (relative.startsWith('..') || path.isAbsolute(relative)) {

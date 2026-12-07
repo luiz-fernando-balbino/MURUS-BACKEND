@@ -189,7 +189,19 @@ Espaço do disco onde as mídias são gravadas, em bytes. `503` se o armazenamen
 { "totalBytes": 105089261568, "usedBytes": 14680064000, "freeBytes": 85000000000 }
 ```
 
-`usedBytes` conta tudo o que está no disco, não só as mídias.
+Os valores são da área pedida (`?area=pessoal|familia`): `totalBytes` é a reserva, `usedBytes` soma as mídias dela.
+
+### Áreas e acesso
+
+| Token | Áreas | Área padrão |
+|---|---|---|
+| `API_TOKEN` (dono) | `pessoal`, `familia` | `pessoal` |
+| `FAMILY_TOKEN` | `familia` | `familia` |
+
+`POST /media/upload`, `GET /media/list` e `GET /media/storage` aceitam `?area=`. Arquivos da família têm `url` `/media/file/familia/ANO/MES/arquivo`. Upload acima da reserva responde `507`.
+
+- `GET /media/me` → `{ "role": "owner", "areas": ["pessoal", "familia"] }`
+- `PUT /media/quota` (só o dono), corpo `{ "personalGb": 80 }`
 
 ### `GET /media/file/:ano/:mes/:arquivo`
 

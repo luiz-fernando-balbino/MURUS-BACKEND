@@ -11,6 +11,8 @@ import * as path from 'path';
 import { EnvVars } from '../config/env.validation';
 import { StorageModule } from '../storage/storage.module';
 import { StorageService } from '../storage/storage.service';
+import { AuthRequest } from '../common/api-token.guard';
+import { resolveArea } from './area';
 import { MediaController } from './media.controller';
 import { MediaService } from './media.service';
 import { getMediaKind, isPlausibleMimeType } from './media.utils';
@@ -26,9 +28,15 @@ import { getMediaKind, isPlausibleMimeType } from './media.utils';
         storage: StorageService,
       ) => ({
         storage: diskStorage({
-          destination: (_req, _file, cb) => {
-            storage
-              .ensureUploadDir()
+          destination: (req: AuthRequest, _file, cb) => {
+            // Uma recusa (área proibida) vira rejeição antes de gravar.
+            Promise.resolve()
+              .then(() =>
+                storage.ensureUploadDir(
+                  new Date(),
+                  resolveArea(req.murusRole ?? 'family', req.query.area),
+                ),
+              )
               .then((dir) => cb(null, dir))
               .catch((error: Error) => cb(error, ''));
           },
